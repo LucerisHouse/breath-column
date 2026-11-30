@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>氣柱</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Serif+TC:wght@600&display=swap">
+<style>
+/* 版面:一欄。上面兩個動作,中間一條橫著的氣柱(時間向右、響度上下),下面三個數,再下面是練習紀錄。 */
+:root {
+  --bg: #EEF2F4; --surface: #FFFFFF; --ink: #16242E; --muted: #5B6B76; --line: #CBD5DB;
+  --accent: #0E6E7A; --band: rgba(14,110,122,.13); --good: #1D7A4F; --warn: #B25E09; --on-accent: #FFFFFF;
+  --display: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --body: -apple-system, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+  --num: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0F181D; --surface: #17232A; --ink: #E4EDF1; --muted: #8FA1AC; --line: #2A3A43;
+  --accent: #5CC4D0; --band: rgba(92,196,208,.16); --good: #5CCB93; --warn: #E6A04A; --on-accent: #0F181D; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0F181D; --surface: #17232A; --ink: #E4EDF1; --muted: #8FA1AC; --line: #2A3A43;
+  --accent: #5CC4D0; --band: rgba(92,196,208,.16); --good: #5CCB93; --warn: #E6A04A; --on-accent: #0F181D; color-scheme: dark }
+
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 48px; }
+.page { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+h1 { font-family: var(--display); font-weight: 600; font-size: 2.1rem; line-height: 1.2; margin: 0; letter-spacing: .04em; }
+.lede { margin: 6px 0 0; color: var(--muted); max-width: 34em; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+button, .filebtn { font: inherit; border-radius: 6px; padding: 11px 18px; cursor: pointer; border: 1px solid var(--accent); }
+.primary { background: var(--accent); color: var(--on-accent); }
+.secondary, .filebtn { background: transparent; color: var(--accent); }
+button:focus-visible, .filebtn:focus-within { outline: 3px solid var(--band); outline-offset: 2px; }
+.primary.live { background: var(--warn); border-color: var(--warn); }
+.status { min-height: 1.6em; color: var(--muted); margin: 0; }
+.status.err { color: var(--warn); }
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 12px 6px; }
+.chart-head { display: flex; justify-content: space-between; gap: 12px; font-size: .82rem; color: var(--muted); margin-bottom: 4px; }
+canvas { display: block; width: 100%; height: 220px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.stat { padding: 14px 12px 14px 0; min-width: 0; }
+.stat + .stat { padding-left: 14px; border-left: 1px solid var(--line); }
+.stat .k { font-size: .8rem; color: var(--muted); }
+.stat .v { font-family: var(--num); font-variant-numeric: tabular-nums; font-size: 1.7rem; font-weight: 500; line-height: 1.25; }
+.stat .v small { font-size: .85rem; font-weight: 400; color: var(--muted); margin-left: 3px; }
+.stat .n { font-size: .8rem; color: var(--muted); }
+.verdict { margin: 0; font-size: 1.05rem; }
+.verdict b { font-weight: 600; }
+.verdict .good { color: var(--good); } .verdict .warn { color: var(--warn); }
+h2 { font-size: 1rem; font-weight: 600; margin: 0 0 6px; }
+.log { list-style: none; margin: 0; padding: 0; font-family: var(--num); font-variant-numeric: tabular-nums; font-size: .88rem; }
+.log li { display: grid; grid-template-columns: 5.5em 1fr 1fr 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.log li.head { color: var(--muted); font-family: var(--body); font-size: .8rem; }
+.empty { color: var(--muted); font-size: .9rem; margin: 0; }
+.linkish { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: .82rem; }
+details { color: var(--muted); font-size: .88rem; }
+details summary { cursor: pointer; color: var(--ink); }
+details p { margin: 8px 0 0; max-width: 36em; }
+@media (max-width: 460px) { h1 { font-size: 1.7rem; } .stat .v { font-size: 1.3rem; } canvas { height: 180px; } .log li { grid-template-columns: 4.6em 1fr 1fr 1fr; font-size: .8rem; } }
+</style>
+
+<div class="page">
+  <header>
+    <h1>氣柱</h1>
+    <p class="lede">吸一口氣,勻勻地發一聲長長的 ssss。這頁量三件事:撐了多久、中間晃不晃、尾巴掉了多少。</p>
+  </header>
+
+  <div class="actions">
+    <button id="btn-live" class="primary" type="button">對著麥克風 ssss</button>
+    <label class="filebtn" for="file-in">上傳一段錄音<input id="file-in" type="file" accept="audio/*,video/mp4,.m4a,.wav,.mp3,.aac,.caf" hidden></label>
+  </div>
+  <p id="status" class="status" role="status">下面是一條示範曲線,不是你的聲音。</p>
+
+  <section class="chart" aria-label="響度曲線">
+    <div class="chart-head"><span id="chart-title">示範</span><span>中間那條帶子 = 平均響度 ±1 dB</span></div>
+    <canvas id="cv" width="700" height="220"></canvas>
+  </section>
+
+  <section class="stats" aria-label="這一口氣">
+    <div class="stat"><div class="k">撐了</div><div class="v"><span id="s-dur">–</span><small>秒</small></div><div class="n">從出聲到收聲</div></div>
+    <div class="stat"><div class="k">晃動</div><div class="v">±<span id="s-sd">–</span><small>dB</small></div><div class="n">越小越平</div></div>
+    <div class="stat"><div class="k">尾段</div><div class="v"><span id="s-drop">–</span><small>dB</small></div><div class="n">後三分之一比前三分之一</div></div>
+  </section>
+  <p id="verdict" class="verdict"></p>
+
+  <section>
+    <h2>這台裝置上的練習紀錄</h2>
+    <ul id="log" class="log" hidden></ul>
+    <p id="log-empty" class="empty">還沒有紀錄。量完一口氣會記在這裡,只存在這台裝置上。</p>
+    <button id="btn-clear" class="linkish" type="button" hidden>清掉紀錄</button>
+  </section>
+
+  <details>
+    <summary>它是怎麼量的,哪裡不能信</summary>
+    <p>每 0.05 秒算一次音量(RMS,換成 dB),找出最長的一段連續出聲,頭尾各去掉四分之一秒的起音和收音,剩下的算平均、標準差(就是「晃動」)、後三分之一減前三分之一(就是「尾段」)。</p>
+    <p>它量的是麥克風聽到的響度,不是氣流本身。手機離嘴的距離一變,數字就跟著變,所以每次放同一個位置、同一隻手。直接錄音時這頁會請瀏覽器關掉自動增益和降噪;上傳的錄音如果是手機內建錄音 app 錄的,可能已經被處理過,曲線會比實際平。</p>
+    <p>「很穩 / 有起伏」的分界線(1、2、3.5 dB)是做這頁的人先定的參考線,不是聲樂界的標準,請老師聽過幾個學生之後再校。</p>
+  </details>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $('cv'), ctx = cv.getContext('2d');
+  var current = { pts: [], res: null, live: false };
+
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function toDb(rms) { return 20 * Math.log10(rms + 1e-7); }
+
+  // ---- 分析:pts = [{t 秒, db}] ----
+  function analyze(pts) {
+    if (pts.length < 20) return { error: 'short' };
+    var sorted = pts.map(function (p) { return p.db; }).sort(function (a, b) { return a - b; });
+    var q = function (f) { return sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))]; };
+    var floor = q(0.1), peak = q(0.95);
+    if (peak - floor < 8) return { error: 'flat' };
+    var thr = Math.max(floor + 8, peak - 18);
+    var best = null, cur = null, gapAt = null;
+    var len = function (r) { return pts[r.b].t - pts[r.a].t; };
+    for (var i = 0; i < pts.length; i++) {
+      if (pts[i].db >= thr) { if (!cur) cur = { a: i, b: i }; else cur.b = i; gapAt = null; }
+      else if (cur) {
+        if (gapAt === null) gapAt = pts[i].t;
+        if (pts[i].t - gapAt > 0.15) { if (!best || len(cur) > len(best)) best = cur; cur = null; gapAt = null; }
+      }
+    }
+    if (cur && (!best || len(cur) > len(best))) best = cur;
+    if (!best) return { error: 'none' };
+    var t0 = pts[best.a].t, t1 = pts[best.b].t, dur = t1 - t0;
+    if (dur < 1) return { error: 'short' };
+    var trim = dur > 2 ? 0.25 : 0.1;
+    var core = pts.slice(best.a, best.b + 1).filter(function (p) { return p.t >= t0 + trim && p.t <= t1 - trim; });
+    var mean = core.reduce(function (s, p) { return s + p.db; }, 0) / core.length;
+    var sd = Math.sqrt(core.reduce(function (s, p) { return s + (p.db - mean) * (p.db - mean); }, 0) / core.length);
+    var third = Math.max(1, Math.floor(core.length / 3));
+    var avg = function (a) { return a.reduce(function (s, p) { return s + p.db; }, 0) / a.length; };
+    var drop = avg(core.slice(-third)) - avg(core.slice(0, third));
+    return { t0: t0, t1: t1, dur: dur, mean: mean, sd: sd, drop: drop };
+  }
+
+  // ---- 畫圖 ----
+  function draw() {
+    var dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    var pts = current.pts, res = current.res;
+    var padL = 44, padR = 8, padT = 10, padB = 24, pw = w - padL - padR, ph = h - padT - padB;
+    var tMax = Math.max(5, pts.length ? pts[pts.length - 1].t : 5);
+    var mid = res && !res.error ? res.mean : (pts.length ? Math.max.apply(null, pts.map(function (p) { return p.db; })) - 6 : -30);
+    var span = 12;
+    var X = function (t) { return padL + (t / tMax) * pw; };
+    var Y = function (db) { var v = Math.max(-span, Math.min(span, db - mid)); return padT + ph / 2 - (v / span) * (ph / 2); };
+    ctx.font = '11px ' + css('--num'); ctx.fillStyle = css('--muted'); ctx.strokeStyle = css('--line'); ctx.lineWidth = 1;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    [-12, -6, 0, 6, 12].forEach(function (d) {
+      var y = Y(mid + d); ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+      ctx.fillText((d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d) + ' dB', padL - 6, y);
+    });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    var step = tMax <= 12 ? 2 : tMax <= 30 ? 5 : 10;
+    for (var t = 0; t <= tMax + 1e-6; t += step) ctx.fillText(t + ' s', X(t), h - padB + 6);
+    if (res && !res.error) { ctx.fillStyle = css('--band'); ctx.fillRect(X(res.t0), Y(mid + 1), X(res.t1) - X(res.t0), Y(mid - 1) - Y(mid + 1)); }
+    if (!pts.length) return;
+    var stroke = function (from, to, color, width) {
+      ctx.beginPath(); var started = false;
+      for (var i = 0; i < pts.length; i++) { var p = pts[i]; if (p.t < from || p.t > to) continue;
+        if (!started) { ctx.moveTo(X(p.t), Y(p.db)); started = true; } else ctx.lineTo(X(p.t), Y(p.db)); }
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.stroke();
+    };
+    stroke(0, tMax, css('--muted'), 1);
+    if (res && !res.error) stroke(res.t0, res.t1, css('--accent'), 2.2);
+    else if (current.live) stroke(0, tMax, css('--accent'), 2);
+  }
+
+  // ---- 數字與評語 ----
+  function show(res, label) {
+    current.res = res;
+    $('chart-title').textContent = label;
+    var v = $('verdict'); v.textContent = '';
+    if (!res || res.error) {
+      $('s-dur').textContent = '–'; $('s-sd').textContent = '–'; $('s-drop').textContent = '–';
+      var msg = { flat: '這段聲音太小,或者從頭到尾差不多響,找不到一口明顯的 ssss。靠近一點再來一次。',
+                  none: '沒找到連續出聲的一段。', short: '出聲的那段不到一秒,太短了量不準。' }[res ? res.error : 'none'];
+      setStatus(msg, true); draw(); return false;
+    }
+    $('s-dur').textContent = res.dur.toFixed(1);
+    $('s-sd').textContent = res.sd.toFixed(1);
+    $('s-drop').textContent = (res.drop >= 0 ? '+' : '−') + Math.abs(res.drop).toFixed(1);
+    var word = res.sd < 1 ? ['很穩', 'good'] : res.sd < 2 ? ['還算穩', 'good'] : res.sd < 3.5 ? ['有起伏', 'warn'] : ['晃得明顯', 'warn'];
+    var b = document.createElement('b'); b.className = word[1]; b.textContent = word[0] + '。';
+    v.appendChild(b);
+    var tail = res.drop <= -3 ? '尾巴塌了不少,後段的氣沒托住。' : res.drop <= -1 ? '尾巴略微往下掉。' : res.drop >= 1.5 ? '越到後面越響,後段在加壓。' : '頭尾差不多齊。';
+    v.appendChild(document.createTextNode(' ' + tail));
+    draw(); return true;
+  }
+  function setStatus(text, isErr) { var s = $('status'); s.textContent = text; s.className = 'status' + (isErr ? ' err' : ''); }
+
+  // ---- 紀錄(只在這台裝置) ----
+  var KEY = 'breath-column-log-v1';
+  function loadLog() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } }
+  function saveLog(a) { try { localStorage.setItem(KEY, JSON.stringify(a.slice(0, 30))); } catch (e) {} }
+  function renderLog() {
+    var a = loadLog(), ul = $('log'); ul.textContent = '';
+    $('log-empty').hidden = a.length > 0; ul.hidden = a.length === 0; $('btn-clear').hidden = a.length === 0;
+    if (!a.length) return;
+    var row = function (cells, cls) { var li = document.createElement('li'); if (cls) li.className = cls;
+      cells.forEach(function (c) { var s = document.createElement('span'); s.textContent = c; li.appendChild(s); }); ul.appendChild(li); };
+    row(['時間', '撐了', '晃動', '尾段'], 'head');
+    a.forEach(function (r) { var d = new Date(r.ts);
+      row([(d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'),
+           r.dur.toFixed(1) + ' s', '±' + r.sd.toFixed(1) + ' dB', (r.drop >= 0 ? '+' : '−') + Math.abs(r.drop).toFixed(1) + ' dB']); });
+  }
+  function record(res) { var a = loadLog(); a.unshift({ ts: Date.now(), dur: res.dur, sd: res.sd, drop: res.drop }); saveLog(a); renderLog(); }
+  $('btn-clear').addEventListener('click', function () { saveLog([]); try { localStorage.removeItem(KEY); } catch (e) {} renderLog(); });
+
+  // ---- 上傳錄音 ----
+  $('file-in').addEventListener('change', function (ev) {
+    var f = ev.target.files && ev.target.files[0]; if (!f) return;
+    setStatus('在讀這段錄音……');
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { setStatus('這個瀏覽器讀不了音訊。', true); return; }
+    var ac = new AC();
+    f.arrayBuffer().then(function (buf) { return new Promise(function (ok, no) { ac.decodeAudioData(buf, ok, no); }); }).then(function (audio) {
+      var ch = audio.getChannelData(0), sr = audio.sampleRate, n = Math.floor(sr * 0.05), pts = [];
+      for (var i = 0; i + n <= ch.length; i += n) { var s = 0; for (var j = i; j < i + n; j++) s += ch[j] * ch[j]; pts.push({ t: i / sr, db: toDb(Math.sqrt(s / n)) }); }
+      current.pts = pts; current.live = false;
+      var res = analyze(pts);
+      if (show(res, '上傳的錄音')) { setStatus('量好了。'); record(res); }
+      try { ac.close(); } catch (e) {}
+    }).catch(function () { setStatus('這個檔案解不開。試試 m4a、wav 或 mp3。', true); });
+    ev.target.value = '';
+  });
+
+  // ---- 直接錄 ----
+  var liveState = null;
+  function stopLive(reason) {
+    if (!liveState) return; var st = liveState; liveState = null;
+    clearInterval(st.timer); st.stream.getTracks().forEach(function (t) { t.stop(); }); try { st.ac.close(); } catch (e) {}
+    $('btn-live').textContent = '對著麥克風 ssss'; $('btn-live').classList.remove('live'); current.live = false;
+    var res = analyze(current.pts);
+    if (show(res, '剛才這一口')) { setStatus(reason || '量好了。'); record(res); }
+  }
+  $('btn-live').addEventListener('click', function () {
+    if (liveState) { stopLive(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setStatus('這裡開不了麥克風。先用手機錄一段 ssss,再按「上傳一段錄音」。', true); return; }
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (stream) {
+      var AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+      var an = ac.createAnalyser(); an.fftSize = 2048; ac.createMediaStreamSource(stream).connect(an);
+      var buf = new Float32Array(an.fftSize), t0 = performance.now(), loudSince = null, quietSince = null, sung = false, floor = null, floorN = [];
+      current.pts = []; current.res = null; current.live = true;
+      $('btn-live').textContent = '收聲了,停'; $('btn-live').classList.add('live');
+      $('chart-title').textContent = '正在聽'; $('verdict').textContent = '';
+      setStatus('先安靜半秒,然後吸氣,ssss。收聲後它會自己停。');
+      var timer = setInterval(function () {
+        an.getFloatTimeDomainData(buf); var s = 0; for (var i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+        var t = (performance.now() - t0) / 1000, db = toDb(Math.sqrt(s / buf.length));
+        current.pts.push({ t: t, db: db }); draw();
+        if (t < 0.5) { floorN.push(db); return; }
+        if (floor === null) floor = floorN.reduce(function (a, b) { return a + b; }, 0) / Math.max(1, floorN.length);
+        if (db > floor + 10) { quietSince = null; if (loudSince === null) loudSince = t; if (t - loudSince > 1) sung = true; }
+        else if (db < floor + 6) { loudSince = null; if (sung) { if (quietSince === null) quietSince = t; if (t - quietSince > 0.6) stopLive('量好了。'); } }
+        if (t > 90) stopLive('到九十秒了,先停在這裡。');
+      }, 50);
+      liveState = { stream: stream, ac: ac, timer: timer };
+    }).catch(function () { setStatus('這裡開不了麥克風。先用手機錄一段 ssss,再按「上傳一段錄音」。', true); });
+  });
+
+  // ---- 開場:示範曲線 ----
+  (function demo() {
+    var pts = [], seed = 7, rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+    for (var t = 0; t < 16; t += 0.05) {
+      var db = -58 + rnd() * 2;
+      if (t > 0.7 && t < 14.6) db = -27 + Math.sin(t * 2.1) * 0.5 + rnd() * 0.7 - (t > 10.5 ? (t - 10.5) * 0.75 : 0);
+      pts.push({ t: t, db: db });
+    }
+    current.pts = pts; show(analyze(pts), '示範');
+    setStatus('上面是一條示範曲線,不是你的聲音。');
+  })();
+  renderLog();
+  window.addEventListener('resize', draw);
+  if (window.matchMedia) { var mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', draw); }
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+})();
+</script>
+</body>
+</html>
