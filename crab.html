@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crab on a Rope · 三組</title>
+<style>
+  :root{--sky1:#0f1120;--sky2:#241a26;--ember:#8a4f2c;--ink:#efe3d2;--dim:#a8998a;--crab:#f0935a;--rope:#d9c9a8;--ok:#9fc0a2;--bad:#e08a7a}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:linear-gradient(var(--sky1),var(--sky2) 62%,var(--ember));color:var(--ink);
+    font-family:-apple-system,"Avenir Next","PingFang TC",sans-serif;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+  main{min-height:100%;max-width:720px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+  header{display:flex;justify-content:space-between;align-items:baseline}
+  h1{font:600 20px Georgia,serif;margin:0;letter-spacing:.02em}
+  .sets{display:flex;gap:8px}
+  .sets i{width:14px;height:14px;border-radius:50%;border:2px solid var(--dim);display:block}
+  .sets i.done{background:var(--crab);border-color:var(--crab)}
+  .sets i.now{border-color:var(--ink)}
+  canvas{width:100%;height:auto;aspect-ratio:7/4;border-radius:18px;background:rgba(0,0,0,.18);touch-action:none;display:block}
+  #say{min-height:2.6em;text-align:center;font-size:19px;line-height:1.35;margin:2px 0}
+  #say small{display:block;color:var(--dim);font-size:13px;margin-top:3px}
+  .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  button{font:600 17px inherit;color:#1b1418;background:var(--crab);border:0;border-radius:999px;padding:13px 26px;min-height:48px}
+  button.ghost{background:transparent;color:var(--dim);border:1px solid var(--dim);font-weight:500;font-size:14px;padding:9px 16px;min-height:40px}
+  button:disabled{opacity:.45}
+  .len{display:flex;gap:6px;justify-content:center;align-items:center;color:var(--dim);font-size:13px}
+  .len button{min-height:34px;padding:6px 12px;font-size:13px}
+  .len button.on{color:var(--ink);border-color:var(--ink)}
+  table{width:100%;border-collapse:collapse;font-size:14px;color:var(--dim)}
+  td{padding:5px 4px;border-top:1px solid rgba(255,255,255,.08)} td:last-child{text-align:right}
+  footer{margin-top:auto;color:var(--dim);font-size:11.5px;text-align:center;line-height:1.5}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Crab on a Rope</h1><div class="sets" id="sets" aria-label="sets"><i></i><i></i><i></i></div></header>
+  <canvas id="cv" width="700" height="400" aria-label="a crab walking a tightrope while you hiss"></canvas>
+  <div id="say">Three sets. One breath each.<small>ssss steady, and the crab walks. 氣穩,蟹就走。</small></div>
+  <div class="row">
+    <button id="go" type="button">Start · 開麥</button>
+    <button id="more" class="ghost" type="button" hidden>One more (your call)</button>
+  </div>
+  <div class="len" id="len">rope:
+    <button class="ghost" data-s="6" type="button">6s</button>
+    <button class="ghost on" data-s="8" type="button">8s</button>
+    <button class="ghost" data-s="12" type="button">12s</button>
+    <button class="ghost" data-s="18" type="button">18s</button>
+  </div>
+  <table id="log" aria-label="sets done"></table>
+  <footer>Your microphone is used only on this device, only while the page is open. Nothing is recorded, saved or sent.<br>
+  No mic? Press and hold the picture to practise the timing. · Liz &amp; Caelum Luceris</footer>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $=function(id){return document.getElementById(id)};
+  var cv=$('cv'),g=cv.getContext('2d'),W=cv.width,H=cv.height;
+  var ROPE_Y=250,X0=70,X1=W-70;
+  var S={phase:'idle',set:0,T:8,t0:0,prog:0,dev:0,tilt:0,fall:0,stars:[],base:null,floor:-70,db:-90,holdSim:false,quietSince:0,loudSince:0,devs:[],plus:false};
+  var ac=null,an=null,buf=null,stream=null;
+
+  function say(a,b){$('say').innerHTML=a+(b?'<small>'+b+'</small>':'')}
+  function dots(){var k=$('sets').children;for(var i=0;i<k.length;i++){k[i].className=i<Math.min(S.set,3)?'done':(i===S.set&&S.phase!=='done'?'now':'')}}
+  function toDb(r){return 20*Math.log10(r+1e-7)}
+  function level(){
+    if(S.holdSim) return -22+Math.sin(performance.now()/260)*0.7;
+    if(!an) return -90;
+    an.getFloatTimeDomainData(buf);var s=0;for(var i=0;i<buf.length;i++)s+=buf[i]*buf[i];
+    return toDb(Math.sqrt(s/buf.length));
+  }
+  function crab(x,y,tilt,happy){
+    g.save();g.translate(x,y);g.rotate(tilt);
+    var u=6;g.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--crab');
+    g.fillRect(-5*u,-9*u,10*u,6*u);                       // body
+    g.fillRect(-7*u,-6*u,2*u,2*u);g.fillRect(5*u,-6*u,2*u,2*u); // claws
+    if(happy){g.fillRect(-8*u,-9*u,2*u,3*u);g.fillRect(6*u,-9*u,2*u,3*u)}
+    for(var i=0;i<4;i++){g.fillRect((-4+i*2.4)*u,-3*u,1.2*u,3*u)} // legs
+    g.fillStyle='#1b1418';
+    if(happy){g.fillRect(-3*u,-7*u,2*u,.8*u);g.fillRect(1*u,-7*u,2*u,.8*u)}
+    else{g.fillRect(-3*u,-7.4*u,1.3*u,1.6*u);g.fillRect(1.7*u,-7.4*u,1.3*u,1.6*u)}
+    g.restore();
+  }
+  function draw(){
+    g.clearRect(0,0,W,H);
+    // posts
+    g.fillStyle='rgba(217,201,168,.55)';g.fillRect(X0-34,ROPE_Y-6,26,H);g.fillRect(X1+8,ROPE_Y-6,26,H);
+    // rope sags a little under the crab
+    var cx=X0+(X1-X0)*S.prog, sag=(S.phase==='walk'||S.phase==='ready')?10:4;
+    g.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--rope');g.lineWidth=4;g.beginPath();
+    g.moveTo(X0-8,ROPE_Y);g.quadraticCurveTo(cx,ROPE_Y+sag*2,X1+8,ROPE_Y);g.stroke();
+    // water
+    g.fillStyle='rgba(120,150,190,.16)';g.fillRect(0,H-46,W,46);
+    // flag
+    g.fillStyle='rgba(159,192,162,.9)';g.fillRect(X1+18,ROPE_Y-62,4,56);g.fillRect(X1+22,ROPE_Y-62,26,16);
+    // stars
+    for(var i=S.stars.length-1;i>=0;i--){var s=S.stars[i];s.x+=s.vx;s.y+=s.vy;s.vy+=.12;s.a-=.012;
+      if(s.a<=0){S.stars.splice(i,1);continue}
+      g.fillStyle='rgba(255,222,170,'+s.a+')';g.fillRect(s.x,s.y,5,5)}
+    var y=ROPE_Y+sag-2+S.dev*3+S.fall;
+    crab(cx,y,S.tilt,S.phase==='cheer'||S.phase==='done');
+    if(S.phase==='walk'){ // progress ticks
+      g.fillStyle='rgba(239,227,210,.5)';g.font='15px ui-monospace,Menlo,monospace';
+      g.fillText(((performance.now()-S.t0)/1000).toFixed(1)+' s',14,26);
+    }
+  }
+  function burst(){for(var i=0;i<46;i++)S.stars.push({x:X1-10,y:ROPE_Y-40,vx:(Math.random()-.5)*7,vy:-Math.random()*6-1,a:1})}
+  function logRow(ok,dur,sd){
+    var tr=document.createElement('tr');
+    tr.innerHTML='<td>Set '+S.set+(S.plus?' +':'')+'</td><td>'+(ok?'✓ across':'splash')+'</td><td>'+dur.toFixed(1)+' s · ±'+sd.toFixed(1)+' dB</td>';
+    $('log').appendChild(tr);
+  }
+  function endSet(ok){
+    var dur=(performance.now()-S.t0)/1000, m=0,sd=0,i;
+    for(i=0;i<S.devs.length;i++)m+=S.devs[i];m/=Math.max(1,S.devs.length);
+    for(i=0;i<S.devs.length;i++)sd+=(S.devs[i]-m)*(S.devs[i]-m);sd=Math.sqrt(sd/Math.max(1,S.devs.length));
+    S.armed=false;
+    if(ok){S.set++;burst();S.phase='cheer';logRow(true,dur,sd);
+      setTimeout(function(){ if(S.set>=3&&!S.plus){finish()} else if(S.plus){finish()} else {S.prog=0;S.phase='ready';say('Set '+(S.set+1)+' of 3.','Breathe in. Hiss when you’re ready.');dots()} },1700);
+      say('Across!','±'+sd.toFixed(1)+' dB over '+dur.toFixed(1)+' s');
+    }else{S.phase='fall';logRow(false,dur,sd);S.set=S.set; // a splash doesn’t count, and doesn’t cost
+      say('Splash.','No harm done. Same set again when you’re ready.');
+      setTimeout(function(){S.prog=0;S.fall=0;S.tilt=0;S.dev=0;S.phase='ready';dots()},1500);
+      // log row shows the attempt; set number stays
+    }
+    dots();
+  }
+  function finish(){S.phase='done';S.plus=false;dots();say('That’s enough. Go.','夠了,走吧。 Three sets is the whole deal.');
+    $('more').hidden=false;$('go').hidden=true;stopMic()}
+  function tick(){
+    var now=performance.now(), db=level(); S.db=db;
+    if(S.phase==='calib'){ S.cal.push(db); if(now-S.t0>700){var a=S.cal.slice().sort(function(x,y){return x-y});S.floor=a[Math.floor(a.length/2)];S.phase='ready';
+        say('Set 1 of 3.','Breathe in. Hiss when you’re ready.');dots()} }
+    else if(S.phase==='ready'){
+      if(db<S.floor+6||db<-58) S.armed=true;            // a new set only starts after a real silence (a real in-breath)
+      if(S.armed!==false&&db>S.floor+12&&db>-55){ if(!S.loudSince)S.loudSince=now; if(now-S.loudSince>140){S.phase='walk';S.t0=now;S.base=db;S.devs=[];S.quietSince=0;S.loudSince=0;say('ssss…','')} }
+      else S.loudSince=0;
+    }
+    else if(S.phase==='walk'){
+      var el=(now-S.t0)/1000;
+      S.base=S.base+(db-S.base)*(el<0.8?0.08:0.004);   // settle fast, then hold the line
+      var d=db-S.base; if(el>0.5)S.devs.push(d);
+      S.dev+= (Math.max(-6,Math.min(6,d))-S.dev)*0.25;
+      S.tilt+=((S.dev*0.06)-S.tilt)*0.2;
+      S.prog=Math.min(1,el/S.T);
+      if(db<S.floor+6||db<-58){ if(!S.quietSince)S.quietSince=now; if(now-S.quietSince>350){endSet(false)} } else S.quietSince=0;
+      if(S.phase==='walk'&&S.prog>=1) endSet(true);
+    }
+    else if(S.phase==='fall'){S.fall=Math.min(170,S.fall+9);S.tilt+=.12}
+    else if(S.phase==='cheer'||S.phase==='done'){S.dev*=.8;S.tilt=Math.sin(now/140)*.12}
+    draw(); requestAnimationFrame(tick);
+  }
+  function startMic(){
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('No microphone here.','Press and hold the picture to practise the timing.');S.phase='ready';S.floor=-70;dots();return}
+    navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}).then(function(st){
+      stream=st;ac=new (window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=2048;buf=new Float32Array(an.fftSize);
+      ac.createMediaStreamSource(st).connect(an);S.cal=[];S.t0=performance.now();S.phase='calib';say('Quiet for a second…','listening to the room');
+    }).catch(function(){say('Microphone was not allowed.','Allow it in the browser, or press and hold the picture to practise.');S.phase='ready';S.floor=-70;dots()});
+  }
+  function stopMic(){try{if(stream)stream.getTracks().forEach(function(t){t.stop()});if(ac)ac.close()}catch(e){}stream=null;ac=null;an=null}
+  $('go').addEventListener('click',function(){$('go').disabled=true;$('len').style.visibility='hidden';S.set=0;$('log').innerHTML='';startMic()});
+  $('more').addEventListener('click',function(){$('more').hidden=true;S.plus=true;S.prog=0;S.fall=0;say('One more, then.','Your call. Hiss when you’re ready.');
+    if(!S.holdOnly){startMicAgain()} });
+  function startMicAgain(){ if(!navigator.mediaDevices){S.phase='ready';return}
+    navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}).then(function(st){
+      stream=st;ac=new (window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=2048;buf=new Float32Array(an.fftSize);
+      ac.createMediaStreamSource(st).connect(an);S.phase='ready'}).catch(function(){S.phase='ready'}) }
+  Array.prototype.forEach.call($('len').querySelectorAll('button'),function(b){b.addEventListener('click',function(){
+    S.T=+b.dataset.s;Array.prototype.forEach.call($('len').querySelectorAll('button'),function(x){x.classList.toggle('on',x===b)})})});
+  // press-and-hold = pretend hiss (for practising timing without a mic, and for testing)
+  function down(e){e.preventDefault();if(S.phase==='idle'){S.phase='ready';S.floor=-70;$('go').disabled=true;$('len').style.visibility='hidden';say('Set 1 of 3.','Holding = hissing.');dots()}S.holdSim=true}
+  function up(){S.holdSim=false}
+  cv.addEventListener('pointerdown',down);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
+  dots();requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
